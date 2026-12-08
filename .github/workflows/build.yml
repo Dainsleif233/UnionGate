@@ -36,10 +36,10 @@ jobs:
           - goos: windows
             goarch: arm64
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: true
@@ -57,9 +57,9 @@ jobs:
           mkdir -p dist
           go build -trimpath -buildvcs=false \
             -ldflags "-s -w -X 'go.minekube.com/gate/pkg/version.Version=${VERSION}'" \
-            -o "$out" ./cmd/gate
+            -o "$out" .
           ls -l "$out"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           # archive: false 上传裸文件；此时 artifact 名称取文件名，每个 job 只有一个产物。
           path: dist/*

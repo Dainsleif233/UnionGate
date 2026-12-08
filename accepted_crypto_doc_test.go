@@ -95,6 +95,9 @@ var acceptedCryptoSites = []struct {
 // alert actually lands.
 func TestLoginKeyPointerSitsAtTheGenerationSite(t *testing.T) {
 	src := readRepoFile(t, "pkg/edition/java/auth/authenticator.go")
+	// A Windows checkout may deliver CRLF line endings; this assertion is
+	// about the comment sitting directly above the call, not about EOL style.
+	src = strings.ReplaceAll(src, "\r\n", "\n")
 
 	const want = "// Accepted scanner finding (weak key): see docs/accepted-crypto-primitives.md.\n" +
 		"\t\tprivate, err = rsa.GenerateKey(rand.Reader, privateKeyBits(options))"

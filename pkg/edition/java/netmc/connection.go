@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"os"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/davecgh/go-spew/spew"
@@ -109,6 +111,13 @@ type PacketWriter interface {
 	BufferPacket(packet proto.Packet) (err error)
 	// BufferPayload writes payload (containing packet id + data) to the connection's write buffer.
 	BufferPayload(payload []byte) (err error)
+	// WriteCoalesced writes payload (containing packet id + data) to the
+	// connection's write buffer and makes sure the buffer is flushed within a
+	// short window (coalescedFlushDelay) instead of right away. A burst of
+	// forwarded packets then leaves as one socket write instead of one write
+	// per packet. Any immediate write or flush also sends what is pending, so
+	// packet order is preserved.
+	WriteCoalesced(payload []byte) (err error)
 	// Flush flushes the buffered data to the connection.
 	Flush() error
 }
@@ -167,6 +176,8 @@ func NewMinecraftConn(
 		c:             base,
 		ctx:           ctx,
 		cancelCtx:     cancel,
+		readTimeout:   readTimeout,
+		writeTimeout:  writeTimeout,
 		rd:            NewReaderWithContext(ctx, base, in, readTimeout, log),
 		wr:            NewWriter(base, out, writeTimeout, compressionLevel, log),
 		state:         state.Handshake,
@@ -187,6 +198,15 @@ type minecraftConn struct {
 	log       logr.Logger // connections own logger
 	direction proto.Direction
 
+	// readTimeout and writeTimeout are the configured budgets this connection
+	// installed on its socket. They are kept so a close on one of them can be
+	// named (DeadlineClose) and logged with the budget it exceeded.
+	readTimeout  time.Duration
+	writeTimeout time.Duration
+	// deadlineClose records the configured deadline that closed this
+	// connection, if Gate closed it on one.
+	deadlineClose atomic.Pointer[deadlineClose]
+
 	rd Reader
 	wr Writer
 
@@ -199,6 +219,10 @@ type minecraftConn struct {
 	knownDisconnect atomic.Bool // Silences disconnect (any error is known)
 
 	protocol proto.Protocol // Client's protocol version.
+
+	// coalescedFlushPending is set while a flush of WriteCoalesced payloads is
+	// scheduled, so a burst arms a single timer.
+	coalescedFlushPending atomic.Bool
 
 	mu              sync.RWMutex         // Protects following fields
 	state           *state.Registry      // Client state.
@@ -243,6 +267,9 @@ func (c *minecraftConn) startReadLoop() {
 				// Sleep briefly and try again
 				time.Sleep(time.Millisecond * 5)
 				return true
+			}
+			if isDeadlineExceeded(err) {
+				c.RecordDeadlineClose(DeadlineRead, c.readTimeout)
 			}
 			return false
 		}
@@ -303,6 +330,11 @@ func (c *minecraftConn) startReadLoop() {
 func (c *minecraftConn) Reader() Reader { return c.rd }
 func (c *minecraftConn) Writer() Writer { return c.wr }
 
+// WriteTimeout returns the configured per-flush write budget of this
+// connection. netmc.CloseWith uses it to bound a farewell write even when the
+// underlying socket ignores SetWriteDeadline.
+func (c *minecraftConn) WriteTimeout() time.Duration { return c.writeTimeout }
+
 func (c *minecraftConn) SetAutoReading(enabled bool) {
 	c.log.V(1).Info("update auto reading", "enabled", enabled)
 	c.autoReading.SetState(enabled)
@@ -337,6 +369,34 @@ func (c *minecraftConn) Write(payload []byte) (err error) {
 		return err
 	}
 	return c.Flush()
+}
+
+// coalescedFlushDelay bounds how long a WriteCoalesced payload waits in the
+// write buffer. A backend sends a tick's packets as a burst of small writes;
+// flushing each one costs a syscall and a TCP segment (Go sets TCP_NODELAY),
+// which on a small shared-CPU proxy is most of its CPU time. One millisecond
+// collects a burst and stays far below a tick (50ms) and any network RTT.
+const coalescedFlushDelay = time.Millisecond
+
+func (c *minecraftConn) WriteCoalesced(payload []byte) (err error) {
+	if err = c.BufferPayload(payload); err != nil {
+		return err
+	}
+	if c.coalescedFlushPending.CompareAndSwap(false, true) {
+		time.AfterFunc(coalescedFlushDelay, c.flushCoalesced)
+	}
+	return nil
+}
+
+// flushCoalesced flushes the payloads WriteCoalesced buffered. The pending
+// flag is cleared before flushing, so a payload buffered concurrently is
+// either carried by this flush or arms the next one; nothing is stranded.
+func (c *minecraftConn) flushCoalesced() {
+	c.coalescedFlushPending.Store(false)
+	if Closed(c) {
+		return
+	}
+	_ = c.Flush()
 }
 
 func (c *minecraftConn) BufferPacket(packet proto.Packet) (err error) {
@@ -392,6 +452,14 @@ func (c *minecraftConn) closeOnWriteErr(err error, logKeysAndValues ...any) {
 	if err == nil {
 		return
 	}
+	// Record the cause before closing: Close runs the session handler's
+	// Disconnected, which reports the reason to the player through
+	// DeadlineClose.
+	writeDeadline := c.writeTimeout > 0 && isDeadlineExceeded(err)
+	if writeDeadline {
+		c.RecordDeadlineClose(DeadlineWrite, c.writeTimeout)
+	}
+	observeMinecraftTerminalIO(c.c, terminalIODirectionWrite, classifyTerminalWriteError(err), 0, 0)
 	_ = c.Close()
 	if errors.Is(err, ErrClosedConn) {
 		return // Don't log this error
@@ -400,11 +468,40 @@ func (c *minecraftConn) closeOnWriteErr(err error, logKeysAndValues ...any) {
 	if errors.As(err, &opErr) && errs.IsConnClosedErr(opErr.Err) {
 		return // Don't log this error
 	}
+	// A write-deadline close is how a backend or client that stops reading is
+	// reaped, so it is logged at production verbosity with the budget that
+	// fired. It is countable there and nowhere else: the socket is closed right
+	// after, and the peer is never named by anyone else.
+	if writeDeadline {
+		attrs := []any{"closeKind", string(DeadlineWrite), "writeTimeout", c.writeTimeout}
+		if c.c.RemoteAddr() != nil {
+			attrs = append(attrs, "peer", c.c.RemoteAddr().String())
+		}
+		c.log.Error(err, "write deadline exceeded, closing connection", append(attrs, logKeysAndValues...)...)
+		return
+	}
 	log := c.log.V(1)
 	if !log.Enabled() {
 		return
 	}
 	log.Info("error writing packet, closing connection", append(logKeysAndValues, "error", err)...)
+}
+
+// isDeadlineExceeded reports whether err is a deadline Gate installed on the
+// socket expiring, as opposed to any other network failure.
+func isDeadlineExceeded(err error) bool {
+	if errors.Is(err, os.ErrDeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	// ETIMEDOUT is the kernel giving up on retransmissions or keepalives, not a
+	// deadline Gate installed, and net.Error.Timeout() reports it as one - so it
+	// is excluded before that fallback, or a stalled network path would be
+	// reported as our budget firing.
+	if errors.Is(err, syscall.ETIMEDOUT) {
+		return false
+	}
+	var netErr net.Error
+	return errors.As(err, &netErr) && netErr.Timeout()
 }
 
 func (c *minecraftConn) Close() error {
@@ -442,10 +539,39 @@ func (c *minecraftConn) closeKnown(markKnown bool) (err error) {
 }
 
 // CloseWith closes the connection after writing the packet.
+//
+// The farewell write must never be able to hold the close: the close is what
+// runs the session handler's Disconnected, and for a player connection that
+// teardown is what releases the registration (unregisterConnection). A peer
+// that stopped reading blocks the write, and the connection's own write budget
+// cannot always end it - a wrapper whose SetWriteDeadline reports success
+// without arming anything blocks forever. The Connect edge hands Gate exactly
+// such a connection: moxy's tunnel streamConn returns nil from the deadline
+// setters because the libp2p stream underneath has no deadline support. The
+// fallback close below enforces the budget from Gate's side, so the teardown
+// (and the release of the name) no longer depends on the peer reading.
+//
+// Because the budget of the parameterless form comes from the connection
+// (writeBudget -> WriteTimeout), a wrapper must forward WriteTimeout for that
+// form to have a bound at all: a wrapper that forwards nothing is unbounded
+// here, which is why the duplicate-login supersede passes an explicit budget
+// (CloseWithBudget) instead of relying on the connection. Gate's own wrapper,
+// connectedPlayer, forwards it and the budget close it performs stays
+// reportable through it (see DeadlineCloseRecorder).
 func CloseWith(c MinecraftConn, packet proto.Packet) (err error) {
+	return CloseWithBudget(c, packet, 0)
+}
+
+// CloseWithBudget is CloseWith with an explicit bound on the farewell write.
+// A budget of 0 uses the connection's own write budget (see CloseWith); a
+// caller that must not wait for a client that stopped reading - the duplicate
+// login supersede, where a login is waiting on this close - passes a short one.
+func CloseWithBudget(c MinecraftConn, packet proto.Packet, budget time.Duration) (err error) {
 	if Closed(c) {
 		return ErrClosedConn
 	}
+	stopFarewellBudget := enforceWriteBudgetOnClose(c, budget)
+	defer stopFarewellBudget()
 	defer func() {
 		err = c.Close()
 	}()
@@ -473,6 +599,55 @@ func CloseWith(c MinecraftConn, packet proto.Packet) (err error) {
 	//}()
 	//}
 	return
+}
+
+// enforceWriteBudgetOnClose closes c when its write budget expires while the
+// caller is still blocked in a farewell write, and returns a func that cancels
+// the fallback once the write returned on its own.
+//
+// A connection that honors SetWriteDeadline normally returns first and stops
+// the timer; one that ignores deadlines can otherwise never be closed from this
+// path at all.
+//
+// The cause is recorded through DeadlineCloseRecorder, not on the concrete
+// connection type: c is usually a wrapper (connectedPlayer on the player path),
+// and the caller reads the cause back off that same wrapper with DeadlineClose.
+// A wrapper that does not forward the recorder still gets the bound when the
+// caller passed a budget; it just cannot report why it was closed.
+func enforceWriteBudgetOnClose(c MinecraftConn, budget time.Duration) (stop func()) {
+	if budget <= 0 {
+		budget = writeBudget(c)
+	}
+	if budget <= 0 {
+		return func() {}
+	}
+	timer := time.AfterFunc(budget, func() {
+		if rec, ok := c.(interface{ FarewellBudgetExceeded(time.Duration) }); ok {
+			rec.FarewellBudgetExceeded(budget)
+		}
+		_ = c.Close()
+	})
+	return func() { timer.Stop() }
+}
+
+// FarewellBudgetExceeded records and logs that this connection's farewell write
+// spent its budget, which is what closed it.
+func (c *minecraftConn) FarewellBudgetExceeded(budget time.Duration) {
+	// Record it as one of Gate's own configured deadlines so the session
+	// handler reports "closed on a budget" and the budget that fired, rather
+	// than an unexplained close.
+	c.RecordDeadlineClose(DeadlineWrite, budget)
+	c.log.Info("farewell write exceeded the write budget, closing connection",
+		"writeTimeout", budget)
+}
+
+// writeBudget returns the connection's configured per-flush write budget, or 0
+// when the connection cannot name one.
+func writeBudget(c MinecraftConn) time.Duration {
+	if b, ok := c.(interface{ WriteTimeout() time.Duration }); ok {
+		return b.WriteTimeout()
+	}
+	return 0
 }
 
 // KnownDisconnect returns true if the connection was or will be expectedly closed by the server.
@@ -693,6 +868,41 @@ func (c *minecraftConn) EnableEncryption(secret []byte) error {
 		return err
 	}
 	return c.wr.EnableEncryption(secret)
+}
+
+// SessionEncrypter is implemented by connections that can switch encryption on
+// per direction, which is what Minecraft 26.4+ sessions need: each direction has
+// its own AES key and IV. It is a separate interface so connection wrappers and
+// test doubles that only implement StateChanger keep working; use Assert to get
+// it from a MinecraftConn.
+type SessionEncrypter interface {
+	// EnableDirectionalEncryption sets the outbound (to the peer) and inbound
+	// (from the peer) AES/CFB8 keys and IVs.
+	EnableDirectionalEncryption(sendKey, sendIV, recvKey, recvIV []byte) error
+}
+
+var _ SessionEncrypter = (*minecraftConn)(nil)
+
+// directionalEncrypter is the optional capability of the reader and writer
+// implementations. Keeping it off the Reader/Writer interfaces avoids forcing
+// every wrapper and test double to implement it.
+type directionalEncrypter interface {
+	EnableDirectionalEncryption(key, iv []byte) error
+}
+
+func (c *minecraftConn) EnableDirectionalEncryption(sendKey, sendIV, recvKey, recvIV []byte) error {
+	w, ok := c.wr.(directionalEncrypter)
+	if !ok {
+		return errors.New("connection writer does not support per-direction encryption")
+	}
+	r, ok := c.rd.(directionalEncrypter)
+	if !ok {
+		return errors.New("connection reader does not support per-direction encryption")
+	}
+	if err := w.EnableDirectionalEncryption(sendKey, sendIV); err != nil {
+		return err
+	}
+	return r.EnableDirectionalEncryption(recvKey, recvIV)
 }
 
 // ReadBuffered reads the remaining buffered bytes from the underlying Reader.

@@ -1,0 +1,67 @@
+name: build
+
+# 推送到 main 或 v* 标签时交叉构建各平台/架构的单文件可执行文件，
+# 作为 Actions 产物（Artifacts）供下载；也可手动触发。
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build ${{ matrix.goos }}/${{ matrix.goarch }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goos: linux
+            goarch: amd64
+          - goos: linux
+            goarch: arm64
+          - goos: darwin
+            goarch: amd64
+          - goos: darwin
+            goarch: arm64
+          - goos: windows
+            goarch: amd64
+          - goos: windows
+            goarch: arm64
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Build single binary
+        env:
+          CGO_ENABLED: "0"
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || format('dev-{0}', github.sha) }}
+        run: |
+          set -euo pipefail
+          suffix=""
+          if [ "$GOOS" = windows ]; then suffix=".exe"; fi
+          out="dist/gate_${GOOS}_${GOARCH}${suffix}"
+          mkdir -p dist
+          go build -trimpath -buildvcs=false \
+            -ldflags "-s -w -X 'go.minekube.com/gate/pkg/version.Version=${VERSION}'" \
+            -o "$out" ./cmd/gate
+          ls -l "$out"
+      - uses: actions/upload-artifact@v4
+        with:
+          # archive: false 上传裸文件；此时 artifact 名称取文件名，每个 job 只有一个产物。
+          path: dist/*
+          archive: false
+          if-no-files-found: error

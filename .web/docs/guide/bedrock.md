@@ -210,9 +210,61 @@ config:
 
 When enabled, Gate re-attaches freshly encrypted Floodgate player data only for verified Bedrock players and only when they connect to a listed backend. Java clients cannot spoof this data through the hostname, and unlisted backends continue to receive the normal clean Java hostname.
 
+#### Linked Java Identity
+
 When the Floodgate handshake carries a linked Java account and `backendFloodgate.enabled` is `true`, Gate applies that linked identity to the player's profile: the linked Java UUID and username replace the XUID-derived UUID and Bedrock gamertag before the handshake to the backend. The promotion is only trusted when the handshake's linked-player triplet provably belongs to the connecting Bedrock player (its Bedrock UUID must match the connection's own XUID-derived Floodgate UUID), so a link can never be grafted onto a different Bedrock connection. This matters for linked-account setups: with Velocity forwarding the backend trusts the proxy-set profile, so without this promotion a linked Bedrock player would keep the XUID-derived identity even though the backend Floodgate plugin knows about the link.
 
 When the handshake carries **no** triplet (e.g. standalone Geyser, which does not place a link in the handshake), Gate falls back to the official GeyserMC global link API (`api.geysermc.org/v2/link/bedrock/<xuid>` — the same `GlobalPlayerLinking` service backend Floodgate plugins use, `enable-global-linking` defaults to `true`) to resolve the linked Java account. This fallback is also gated on `backendFloodgate.enabled` and is fail-closed: an API error or "not linked" response leaves the XUID-derived identity untouched.
+
+All of these arms end in a working join, so Gate reports the decision it took: one line per Bedrock join,
+at verbosity 1 (`gate -v 1`), carrying no gamertag, XUID, Java name or UUID.
+
+| Log line | Meaning |
+| --- | --- |
+| `backend floodgate: linked identity applied` with `source=handshake` | The handshake triplet was authoritative and matches this connection. |
+| `backend floodgate: linked identity applied` with `source=api` | The GeyserMC link API resolved the link (standalone Geyser fallback). |
+| `backend floodgate: no linked identity` with `reason=disabled` | `bedrock.backendFloodgate.enabled` is off in the running config. |
+| `backend floodgate: no linked identity` with `reason=not_linked` | The XUID has no linked Java account. |
+| `backend floodgate: no linked identity` with `reason=triplet_mismatch` | The handshake carried a link for a different connection and the API had none. |
+| `backend floodgate: link lookup failed` with `cause=status_NNN`, `timeout`, `request_failed` or `response_failed` | The lookup failed and the XUID-derived identity was kept. |
+
+If a join reports `reason=disabled` after you set the flag, the proxy is still running the previous config:
+`bedrock.backendFloodgate` is read at startup and is **not** applied by the config file watcher
+(see [Auto Config Reload](/guide/config/reload#the-bedrock-block-requires-a-restart)). Restart Gate to apply it.
+
+#### Which players the backend Floodgate can resolve
+
+A backend Floodgate plugin identifies a session by the Java profile UUID it receives: an unlinked Bedrock player is stored under Floodgate's own `new UUID(0, xuid)`, a linked player additionally resolves through their linked Java UUID. Gate's default Bedrock identity is a XUID-derived UUIDv5 instead (the same value Connect uses for the same XUID), which Floodgate never derives.
+
+With `forwarding.mode: velocity` the backend trusts the proxy-set profile, so **only linked Bedrock players are visible to the backend Floodgate API by UUID**. An unlinked player is still registered from the handshake data — enumerating `FloodgateApi#getPlayers()` lists that session, while `FloodgateApi#getPlayer(uuid)` (and therefore `isFloodgatePlayer(uuid)`, which is exactly `getPlayer(uuid) != null`) returns null — and every lookup by player UUID therefore fails for them. The plugin also answers a client message on its own plugin channels by kicking that player (`Only Floodgate players can send floodgate messages!`), and Geyser sends exactly one about a second after spawn (`floodgate:skin`, carrying the uploaded Bedrock skin). Gate therefore withholds client `floodgate:*` plugin messages from allowlisted backends for sessions the backend Floodgate cannot resolve, instead of letting the plugin disconnect the player; the session itself is unaffected and the skin still applies, because Gate applies the Bedrock skin from the GeyserMC skin API. Linked players keep their Floodgate plugin messages.
+
+With `forwarding.mode: none` the backend Floodgate assigns the player UUID itself, so it resolves every Bedrock player and Gate withholds nothing. If backend plugins must see **unlinked** Bedrock players through the Floodgate API, either use `none`, or keep Velocity forwarding and set `backendFloodgate.unlinkedIdentity` to `floodgate` as described in the next section; leaving `backendFloodgate` disabled does not help, because Gate keeps withholding client `floodgate:*` messages there as well — the plugin kicks on them either way.
+
+#### Giving unlinked players an identity the backend Floodgate can resolve
+
+`bedrock.backendFloodgate.unlinkedIdentity` opts an unlinked player into Floodgate's own identity instead of Gate's:
+
+```yaml
+config:
+  forwarding:
+    mode: velocity
+  bedrock:
+    backendFloodgate:
+      enabled: true
+      allowedServers:
+        - lobby
+      # "gate" (default): Gate's XUID-derived UUIDv5, the identity Connect derives.
+      # "floodgate":      Floodgate's own UUID for the XUID, which the backend
+      #                   Floodgate resolves like a native Bedrock session.
+      unlinkedIdentity: floodgate
+```
+
+- `gate` (default, and what an unset value means) is the behaviour described above: `FloodgateApi#getPlayer(uuid)` misses for unlinked players, and Gate withholds their client `floodgate:*` messages.
+- `floodgate` makes `getPlayer(uuid)`, `isFloodgatePlayer(uuid)` and every plugin built on them resolve the unlinked player, so third-party plugins that only know the Floodgate API (form/menu plugins, anticheat Bedrock exemptions) work unchanged. Gate then also stops withholding those client messages, because the backend can answer them.
+
+The trade-off is identity, not correctness: an unlinked player's backend UUID becomes Floodgate's value instead of Gate's XUID-derived one, which is also the value Connect derives, so UUID-keyed data (permissions, inventories, whitelists) does not carry over between an endpoint using this option and one that does not. Linked players are unaffected — they keep their linked Java UUID and name.
+
+The setting is read at startup with the rest of `bedrock:` (restart Gate to apply it), requires `forwarding.mode: velocity` (with `none` the backend Floodgate already assigns the identity itself, so the option is inert), and applies to the whole proxy: the profile is fixed at login, before a target server is chosen, so it cannot be scoped per `allowedServers` entry.
 
 ::: warning Trust boundary
 Only allow backends that you operate and trust with the same Floodgate key. Do not enable this for third-party, shared, or untrusted backend servers. Enabling `backendFloodgate` means a linked Bedrock account is presented as its linked Java account (UUID and username) to the allowlisted backends; anyone who can produce a valid Floodgate handshake — that is, anyone holding the shared key — controls the linked identity Gate will apply. The GeyserMC link API fallback adds the same external trust as the skin API: HTTPS to a GeyserMC-operated service, no per-connection signature, and the XUID is sent to `api.geysermc.org`.

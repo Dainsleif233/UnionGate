@@ -50,6 +50,11 @@ config:
     pingPassthrough: disabled
     # Whether the proxy should present itself as Forge/FML-compatible server.
     announceForge: false
+  # Appended to the server brand a backend reports before the client sees it
+  # (the proxy label on the debug screen, F3). Set it to "" to send the
+  # backend's brand unchanged; extensions can also override it per session.
+  # Default: " (Gate by Minekube)"
+  brandSuffix: " (Gate by Minekube)"
   # Allows players transferred from other hosts via the
   # Transfer packet (Minecraft 1.20.5) to be received.
   # Default: false
@@ -66,6 +71,14 @@ config:
   # (This should be set to true in production environments.)
   # Default: false
   requireBuiltinCommandPermissions: false
+  # The message sent to a player who may not execute a builtin proxy command
+  # because a permission node is missing (only used if
+  # `requireBuiltinCommandPermissions` is true).
+  # The token {node} is replaced with the permission node the command requires,
+  # e.g. "gate.command.server". A message without the token is sent as-is.
+  # Either in simple legacy '§' format or modern text component '{"text":"...", ...}' json.
+  # Default: §cYou don't have permission to use this command (requires "{node}").
+  builtinCommandRefusedMessage: "§cYou don't have permission to use this command (requires \"{node}\")."
   # Declares the proxy commands to 1.13+ clients.
   # Default: true
   announceProxyCommands: true
@@ -107,10 +120,24 @@ config:
     # It goes from -1 to 9 where zero means no compression and -1 the default.
     level: -1
   # The time Gate waits to connect to a server before timing out.
+  #
+  # This is the join budget: it covers dialing the backend, the backend login
+  # and a server switch. It does not bound how long a single write to a
+  # backend may take - that is writeTimeout.
   connectionTimeout: 5s
   # The time Gate waits to receive data from a server before timing out.
   # If you use Forge, you may need to increase this setting.
   readTimeout: 30s
+  # How long a single flush to a backend server or client may fail to drain
+  # before the connection is closed.
+  #
+  # This is the "the other side stopped reading" budget, not a response time:
+  # it counts only time spent with data buffered and not accepted by the peer.
+  # A backend that is slow to answer a join is bounded by connectionTimeout.
+  # A flush that cannot drain for this long closes the connection and is
+  # logged as a write deadline close, so it is countable in production.
+  # Set to 0 to disable the per-flush deadline.
+  writeTimeout: 10s
   # Whether to reconnect the player when disconnected from a server.
   failoverOnUnexpectedServerDisconnect: true
   # Whether to kick existing connected player when an online-mode player with the same name joins.
@@ -349,12 +376,24 @@ config:
     # Re-emits verified Bedrock identity data only to the listed Java backends.
     # Enable this only for backend servers you operate and trust with the same Floodgate key.
     # Incompatible with forwarding.mode: legacy and bungeeguard.
+    # With forwarding.mode: velocity only linked Bedrock players are resolvable by the
+    # backend Floodgate plugin; Gate withholds that plugin's client messages for
+    # unlinked players so it cannot kick them (see the Bedrock guide).
     # Default: disabled
     #backendFloodgate:
     #  enabled: false
     #  allowedServers:
     #    - lobby
     #    - survival
+    #
+    #  # Which backend identity an UNLINKED Bedrock player gets when
+    #  # backendFloodgate is on and forwarding.mode is velocity.
+    #  # "gate" (default) uses Gate's XUID-derived UUIDv5, the identity Connect
+    #  # also derives; a backend Floodgate cannot resolve it.
+    #  # "floodgate" uses Floodgate's own UUID for the XUID, so backend plugins
+    #  # that call the Floodgate API resolve unlinked players - at the cost of
+    #  # a different backend UUID than "gate" deployments use for the same player.
+    #  #unlinkedIdentity: gate
 
     # Managed Geyser mode: Gate automatically handles the Geyser process.
     # This is the recommended setup for most users.

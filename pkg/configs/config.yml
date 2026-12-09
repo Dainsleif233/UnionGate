@@ -15,17 +15,11 @@ config:
   # Registers servers with the proxy by giving the address of backend server a custom reference name.
   servers:
     # Server name: server address
-    server1: localhost:25566
-    server2: localhost:25567
-    server3: localhost:25568
-    server4: localhost:25569
+    lobby: mc.sjtu.cn:20270
   # The list of servers to try (ordered) to connect a player to
   # upon login or fallback when a player is kicked from a server.
   try:
-    - server1
-    - server2
-    - server3
-    - server4
+    - lobby
   # Configure the response for server list pings.
   status:
     # The message of the day in legacy '§' format or modern text component '{"text":"...", ...}' json.
@@ -47,7 +41,7 @@ config:
     # all: use the backend's full status (MOTD, favicon, players, version and mod metadata).
     # The backend is selected from forcedHosts for the requested host, then the try list.
     # On a union entry, MUA's dynamic forced hosts are checked first.
-    pingPassthrough: disabled
+    pingPassthrough: all
     # Whether the proxy should present itself as Forge/FML-compatible server.
     announceForge: false
   # Appended to the server brand a backend reports before the client sees it
@@ -58,7 +52,7 @@ config:
   # Allows players transferred from other hosts via the
   # Transfer packet (Minecraft 1.20.5) to be received.
   # Default: false
-  acceptTransfers: false
+  acceptTransfers: true
   # Whether the proxy should support bungee plugin channels.
   # (Disable this if your backend servers are untrusted.)
   bungeePluginChannelEnabled: true
@@ -105,7 +99,7 @@ config:
   # Should the proxy enforce the new public key
   # security standard added in Minecraft 1.19?
   # Default: true
-  forceKeyAuthentication: true
+  forceKeyAuthentication: false
   # The default disconnect reason to kick player on proxy shutdown when no other reason was given.
   # Either in simple legacy '§' format or modern text component '{"text":"...", ...}' json.
   shutdownReason: |
@@ -145,7 +139,7 @@ config:
   # Note that enabling this would allow real Minecraft account players to bully cracked players by
   # taking the cracked player's name and block them from joining the server, while the online player is connected.
   # Default: false
-  onlineModeKickExistingPlayers: false
+  onlineModeKickExistingPlayers: true
   # Enabled extra debug logging (only for debugging purposes).
   debug: false
   # This allows you to customize how player information such as IPs and UUIDs are forwarded to your server.
@@ -247,7 +241,7 @@ config:
   auth:
     # Customize the base URL for the Mojang session server to authenticate online mode players using different authentication servers.
     # Defaults to https://sessionserver.mojang.com/session/minecraft/hasJoined
-    #sessionServerUrl: https://example.com/mitm/session/minecraft/hasJoined
+    sessionServerUrl: https://skin.mualliance.ltd/api/union/yggdrasil/sessionserver/session/minecraft/hasJoined
     # The bit size of the RSA key Gate generates at startup to encrypt the login handshake
     # of online mode players. Allowed values: 1024-8192.
     # Defaults to 1024, the size vanilla Minecraft servers use, and is only generated once
@@ -589,7 +583,7 @@ api:
 frps:
   # Whether to start the embedded frps server.
   # Default: false
-  enabled: false
+  enabled: true
   # The address frps binds for frpc control-plane connections.
   # Default: 0.0.0.0
   bindAddr: 0.0.0.0
@@ -604,7 +598,7 @@ frps:
   quicBindPort: 7003
   # The authentication token frpc clients must send. Empty allows any frpc
   # that can reach the bind address to open tunnels.
-  #token: secret_here
+  token: XXX
   # The remote ports frpc clients may bind, e.g. "10000-19999".
   # Empty allows all ports.
   # Default: 10000-19999
@@ -618,16 +612,16 @@ union:
   mua:
     # Whether to enable the MUA control plane.
     # Default: false
-    enabled: false
+    enabled: true
     # The address frps advertises to frpc clients for the MUA control plane.
     # Default: 127.0.0.1
     #frpAddress: 127.0.0.1
     # Limits the remote ports an frpc may bind to the [allowMin, allowMax]
     # range; disabled, frps.allowPorts governs.
     # Default: false
-    #restrictPort: false
-    #allowMin: 10000
-    #allowMax: 19999
+    restrictPort: true
+    allowMin: 10000
+    allowMax: 19999
   # Signed packet forwarding between chained Gate entries (proxied-proxy).
   # The public union entry uses ENTRY: it answers the forwarding requests sent
   # by member PROXY servers. A member proxy that accepts entry connections uses
@@ -635,14 +629,14 @@ union:
   proxiedProxy:
     # Options: DISABLED, ENTRY, PROXY, ENTRY_AND_PROXY
     # Default: DISABLED
-    role: DISABLED
+    role: ENTRY
     # ENTRY only: alias for the builtin /server command (the original
     # ProxiedProxy default is "hub"). Set to "none" to disable.
     #serverCommandAlias: hub
     # ENTRY only: unique id of this entry, as registered with the union.
-    #entryId: ""
+    entryId: XXX
     # ENTRY only: RSA (default) or KEY.
-    #verificationType: RSA
+    verificationType: RSA
     # ENTRY key/trust files. Reuse the files from the previous entry so the
     # downstream PROXYs' TrustedEntries.json keeps trusting this entry.
     #privateKeyPath: PrivateKey.pem
@@ -655,11 +649,11 @@ union:
   # Rewrites dimension packets for mod setups that require it.
   dimension:
     # Default: false
-    enabled: false
+    enabled: true
   # Bridges map mod channels (Xaero's minimap/world map, world-info).
   mapMod:
     # Default: false
-    enabled: false
+    enabled: true
     # Channels to intercept; empty uses the upstream default channel set.
     #channels: []
     # Also forwards matched player messages to the backend after tracking

@@ -6,3 +6,10 @@ tmp
 ./gate
 .DS_Store
 config-forge-test.yml
+
+# Union / ProxiedProxy generated key material
+PrivateKey.pem
+PublicKey.pem
+entry.json
+TrustedEntries.json
+floodgate.pem

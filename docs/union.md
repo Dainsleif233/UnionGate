@@ -69,7 +69,7 @@ remote_port = 10001
 
 ### 3.1 mua（动态后端，必须开 frps）
 
-`union.mua.enabled: true` + `frps.enabled: true`。`frpAddress` 是注册地址（玩家实际能连到 frps 出口的地址，默认 127.0.0.1，生产改公网 IP/域名解析到的地址）；`restrictPort` 开启则再用 `allowMin/allowMax` 卡一次端口（默认关，走 `frps.allowPorts`）。
+`union.mua.enabled: true` + `frps.enabled: true`。frps 内嵌在 Gate 进程里，`frpAddress` 只是 MUA 注册动态后端时拼进后端地址的 host（默认 127.0.0.1，`frpAddress:remotePort`），由 Gate 自己拨号连接隧道出口，通常保持默认即可；只有隧道监听不在本机 loopback 可达时才需要改。`restrictPort` 开启则再用 `allowMin/allowMax` 卡一次端口（默认关，走 `frps.allowPorts`）。
 
 ### 3.2 proxiedproxy（ENTRY↔PROXY 链式转发）
 

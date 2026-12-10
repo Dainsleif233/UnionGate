@@ -560,10 +560,9 @@ func (l *initialLoginSessionHandler) handleEncryptionResponse(resp *packet.Encry
 
 var (
 	onlineModeOnly = &component.Text{
-		Content: `This server only accepts connections from online-mode clients.
+		Content: `请使用联合认证账号加入服务器：https://mualliance.cn/union
 
-Did you change your username?
-Restart your game or sign out of Minecraft, sign back in, and try again.`,
+若您已使用联合认证，请尝试重启游戏或重新登录后再试。`,
 		S: component.Style{Color: color.Red},
 	}
 )

@@ -21,13 +21,15 @@ gate config --write
 | frps 令牌 | `frps.token` | 自行设置 |
 | 接入点 ID | `union.proxiedProxy.entryId` | 自行设置，如 `SJMC` / `JSUMC-HK` |
 
-初次运行：
+初次运行:
 ```shell
 gate --config config.yml
 ```
 将会生成 `PrivateKey.pem`、`PublicKey.pem`、`entry.json` 三个文件。
 
 正常运行后将 `服务器地址`、`frps 端口`、`frps 令牌`、`entry.json` 提交给 Union 管理员。
+
+并开放入站流量: `25565/tcp`、`7001/tcp`、`7002/udp`、`7003/udp`
 
 ## Daemon
 

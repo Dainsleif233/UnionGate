@@ -163,6 +163,75 @@ Note: All connections are authenticated via Floodgate keys regardless of the bin
 
 :::
 
+### Bedrock transport and ports (NetherNet and RakNet)
+
+Bedrock Edition is moving from RakNet to NetherNet, and Geyser 26.70 made
+NetherNet the default transport while removing the RakNet-only one. Gate does not
+leave that choice to Geyser's default: **both** managed engines - the default
+GeyserLite engine and the `java` engine that runs a Geyser Standalone jar - are
+rendered an explicit `transport: both`, so a managed Gate keeps serving RakNet
+clients *and* accepts current NetherNet clients.
+
+`both` means one Bedrock port number serves three sockets. With the default
+`bedrock.port: 19132`:
+
+| Socket      | Port        | Carries                                                    |
+| ----------- | ----------- | ---------------------------------------------------------- |
+| UDP         | `19132`     | RakNet - Bedrock clients that still connect that way       |
+| UDP         | `19133`     | NetherNet WebRTC (`bedrock.webrtc-port`, default `port + 1`) |
+| TCP         | `19132`     | NetherNet built-in signaling (the port players typed)      |
+
+Open all three (UDP `19132`, UDP `19133`, TCP `19132`) in the host firewall or
+container port mapping; a Bedrock client that cannot fetch its connect info over
+TCP on the Bedrock port number never reaches the UDP side.
+
+Every value stays overridable. Gate fills in only what your config leaves out:
+
+```yaml
+bedrock:
+  managed:
+    enabled: true
+    configOverrides:
+      bedrock:
+        # both (default, RakNet + NetherNet) or nethernet (NetherNet only).
+        # "raknet" was removed upstream: Geyser migrates it to nethernet.
+        transport: both
+        port: 19132
+        # NetherNet WebRTC must not share the RakNet UDP port.
+        webrtc-port: 19133
+        signaling:
+          # builtin (default) runs signaling in Geyser on TCP; nxs uses the
+          # external signaling service and binds no local TCP port.
+          mode: builtin
+          # builtin.advertise-addresses: the addresses handed to players when
+          # this machine sits behind NAT, e.g. ["203.0.113.10:19133"]. Empty
+          # means every local address, which is what a directly reachable host
+          # should advertise.
+```
+
+The sockets are the same for both managed engines, because Gate renders the
+transport for both. What differs is how a held port is reported. The pre-flight
+probe described below applies to the GeyserLite engine. The `java` engine starts
+Geyser Standalone as a child process, so a port another process holds surfaces as
+that process's own bind error and then as Gate's startup timeout rather than as a
+named Gate error. The `java` engine is also the engine most exposed to this
+class: it downloads `download.geysermc.org/.../latest` with `autoUpdate: true`,
+so the jar it runs is whatever Geyser released last - which is why it must not
+inherit Geyser's default transport either.
+
+For the GeyserLite engine, Gate probes these sockets before it starts the runtime
+and refuses to start with a named error (`RakNet`, `NetherNet (WebRTC)`,
+`NetherNet (built-in signaling)`) when another process already holds one, instead
+of coming up healthy while half the Bedrock clients are refused.
+
+The `java` engine writes its own `config.yml` into `bedrock.managed.dataDir`
+(default `.geyser`) and rewrites it at every start, so change its behaviour with
+`configOverrides` rather than by editing that file. It keeps the pre-2.0 layout
+(`config-version: 4` with a `remote:` section) and lets Geyser migrate the file
+on startup - the rendered `bedrock.transport` and `bedrock.webrtc-port` survive
+that migration, which is checked against a current Geyser Standalone jar and not
+just assumed.
+
 ### Managed Mode Options
 
 | Option       | Description                        | Default   |

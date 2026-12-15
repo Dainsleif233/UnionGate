@@ -1,5 +1,68 @@
 # Changelog
 
+## [0.84.10](https://github.com/minekube/gate/compare/v0.84.9...v0.84.10) (2026-12-14)
+
+
+### Bug Fixes
+
+* **netmc:** resolve protocol, play queue and session handler races ([#1432](https://github.com/minekube/gate/issues/1432)) ([20c7ec2](https://github.com/minekube/gate/commit/20c7ec267bbfc9d36676db057658c70887560c4d))
+
+## [0.84.9](https://github.com/minekube/gate/compare/v0.84.8...v0.84.9) (2026-12-14)
+
+
+### Bug Fixes
+
+* **proxy:** guard backend login completion and response write failures ([#1430](https://github.com/minekube/gate/issues/1430)) ([e17d569](https://github.com/minekube/gate/commit/e17d5694ff85137dda84da459391268ebf994716))
+
+## [0.84.8](https://github.com/minekube/gate/compare/v0.84.7...v0.84.8) (2026-12-14)
+
+
+### Bug Fixes
+
+* **proxy:** close backend sockets on handshake errors and sync auth session state ([#1428](https://github.com/minekube/gate/issues/1428)) ([e5cbd29](https://github.com/minekube/gate/commit/e5cbd2914441e70abbff32321617229557b9e4fa))
+
+## [0.84.7](https://github.com/minekube/gate/compare/v0.84.6...v0.84.7) (2026-12-14)
+
+
+### Bug Fixes
+
+* **proxy:** guard shared session id with the player registry lock ([#1426](https://github.com/minekube/gate/issues/1426)) ([3bb8f04](https://github.com/minekube/gate/commit/3bb8f048e51e89c638342dc2a7f25df84dfbfe1f))
+
+## [0.84.6](https://github.com/minekube/gate/compare/v0.84.5...v0.84.6) (2026-12-14)
+
+
+### Bug Fixes
+
+* **proxy:** snapshot player registry in DisconnectAll and Players ([#1424](https://github.com/minekube/gate/issues/1424)) ([a7d68a4](https://github.com/minekube/gate/commit/a7d68a494ed6151fb8c00bc17ad14806ba3886aa))
+
+## [0.84.5](https://github.com/minekube/gate/compare/v0.84.4...v0.84.5) (2026-12-14)
+
+
+### Bug Fixes
+
+* **proxy:** synchronize backend listen-phase watcher lifecycle ([#1422](https://github.com/minekube/gate/issues/1422)) ([eb028bd](https://github.com/minekube/gate/commit/eb028bd4ac9be17e5b874eaeb2c4789331bc3aa3))
+
+## [0.84.4](https://github.com/minekube/gate/compare/v0.84.3...v0.84.4) (2026-12-13)
+
+
+### Bug Fixes
+
+* **bedrock:** keep JSON-decoded port overrides readable, de-flake the managed-port reservation ([#1417](https://github.com/minekube/gate/issues/1417)) ([b0a892e](https://github.com/minekube/gate/commit/b0a892e507149434502a7841cf88b345c1319e89))
+
+## [0.84.3](https://github.com/minekube/gate/compare/v0.84.2...v0.84.3) (2026-12-13)
+
+
+### Bug Fixes
+
+* **bedrock:** render the managed Geyser transport for the java engine too ([#1415](https://github.com/minekube/gate/issues/1415)) ([0bd4994](https://github.com/minekube/gate/commit/0bd4994d191e54577ec1fbbff5fb894c0840215b))
+
+## [0.84.2](https://github.com/minekube/gate/compare/v0.84.1...v0.84.2) (2026-12-13)
+
+
+### Bug Fixes
+
+* **bedrock:** pin the managed Geyser transport so the geyserlite 26.70 bump cannot go NetherNet-only ([#1413](https://github.com/minekube/gate/issues/1413)) ([74e46ad](https://github.com/minekube/gate/commit/74e46ad28fa5e74d54aa311e81b64da661672144))
+
 ## [0.84.1](https://github.com/minekube/gate/compare/v0.84.0...v0.84.1) (2026-12-13)
 
 

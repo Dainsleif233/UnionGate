@@ -62,9 +62,10 @@ jobs:
           ls -l "$out"
       - uses: actions/upload-artifact@v7
         with:
-          # archive: false 上传裸文件；此时 artifact 名称取文件名，每个 job 只有一个产物。
+          # 打包成 zip 上传：download-artifact 只支持 zip，裸文件会在解压时报
+          # "Not a valid zip file"。
+          name: gate_${{ matrix.goos }}_${{ matrix.goarch }}
           path: dist/*
-          archive: false
           if-no-files-found: error
 
   # 生成 manifest.json（构建信息 + 每个产物的 sha256），供客户端自更新比对。
@@ -104,6 +105,8 @@ jobs:
                   "size": len(data),
                   "sha256": hashlib.sha256(data).hexdigest(),
               }
+          if not assets:
+              raise SystemExit("no gate_* artifacts were downloaded")
           manifest = {
               "schema": 1,
               "version": os.environ["VERSION"],
@@ -117,8 +120,8 @@ jobs:
           PY
       - uses: actions/upload-artifact@v7
         with:
+          name: manifest
           path: dist/manifest.json
-          archive: false
           if-no-files-found: error
 
   # 发布到滚动的 latest release。不 checkout、不运行仓库代码，

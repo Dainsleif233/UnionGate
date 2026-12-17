@@ -7,6 +7,7 @@ import (
 
 	jconfig "go.minekube.com/gate/pkg/edition/java/config"
 	"go.minekube.com/gate/pkg/internal/api"
+	"go.minekube.com/gate/pkg/update"
 	connect "go.minekube.com/gate/pkg/util/connectutil/config"
 	"go.minekube.com/gate/pkg/util/validation"
 )
@@ -43,6 +44,7 @@ var DefaultConfig = Config{
 		Dimension:    DimensionConfig{Enabled: false},
 		MapMod:       MapModConfig{Enabled: false},
 	},
+	Update: update.DefaultConfig,
 }
 
 // Config is the root configuration of Gate.
@@ -59,6 +61,8 @@ type Config struct {
 	Frps FrpsConfig `json:"frps,omitempty" yaml:"frps,omitempty"`
 	// See UnionConfig struct.
 	Union UnionConfig `json:"union,omitempty" yaml:"union,omitempty"`
+	// See update.Config.
+	Update update.Config `json:"update,omitempty" yaml:"update,omitempty"`
 	// NoAutoReload disables automatic config file reloading.
 	// This is useful in environments where file watching causes issues.
 	NoAutoReload bool `json:"noAutoReload,omitempty" yaml:"noAutoReload,omitempty"`
@@ -220,6 +224,10 @@ func (c *Config) Validate() (warns []error, errs []error) {
 	if c == nil {
 		e("config must not be nil")
 		return
+	}
+
+	if err := c.Update.Validate(); err != nil {
+		e("%v", err)
 	}
 
 	if c.HealthService.Enabled {

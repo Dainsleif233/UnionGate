@@ -11,8 +11,9 @@ sync-configs:
 # Build Gate with version information
 build: sync-configs
 	@VERSION=$$(git describe --tags --always --dirty 2>/dev/null || echo "dev-$$(git rev-parse --short HEAD 2>/dev/null || echo unknown)") && \
-	echo "Building Gate version: $$VERSION" && \
-	go build -ldflags="-s -w -X 'go.minekube.com/gate/pkg/version.Version=$$VERSION'" -o gate gate.go
+	COMMIT=$$(git rev-parse HEAD 2>/dev/null || echo unknown) && \
+	echo "Building Gate version: $$VERSION (commit $$COMMIT)" && \
+	go build -ldflags="-s -w -X 'go.minekube.com/gate/pkg/version.Version=$$VERSION' -X 'go.minekube.com/gate/pkg/version.Commit=$$COMMIT'" -o gate gate.go
 
 # Run tests
 test: fmt vet

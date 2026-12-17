@@ -18,8 +18,9 @@ ARG TARGETOS TARGETARCH
 
 # Build
 ARG VERSION=unknown
+ARG COMMIT=unknown
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
-    go build -ldflags="-s -w -X 'go.minekube.com/gate/pkg/version.Version=${VERSION}'" -a -o gate gate.go
+    go build -ldflags="-s -w -X 'go.minekube.com/gate/pkg/version.Version=${VERSION}' -X 'go.minekube.com/gate/pkg/version.Commit=${COMMIT}'" -a -o gate gate.go
 
 # The arm64 geyserlite executable is dynamically linked and needs zlib.
 # Stage the target-platform library so managed Bedrock also works in the

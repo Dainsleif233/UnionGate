@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/viper"
 	"github.com/urfave/cli/v2"
 	"go.minekube.com/gate/pkg/gate"
+	"go.minekube.com/gate/pkg/update"
 	"go.minekube.com/gate/pkg/version"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
@@ -59,6 +60,7 @@ Visit the website https://gate.minekube.com/ for more information.`
 
 	app.Commands = []*cli.Command{
 		configCommand(),
+		updateCommand(),
 	}
 
 	var (
@@ -186,13 +188,27 @@ Visit the website https://gate.minekube.com/ for more information.`
 		// Check if auto reload is disabled (via flag, env var, or config)
 		disableAutoReload := noAutoReload || cfg.NoAutoReload
 
+		// Self-update: an optional scheduled check replaces this executable and
+		// then cancels the run context so Gate shuts down for a restart.
+		update.CleanupStaleExecutable()
+		runCtx, cancelRun := context.WithCancel(c.Context)
+		defer cancelRun()
+		updater := update.New(cfg.Update, log, cancelRun)
+		if cfg.Update.Enabled {
+			go updater.Run(runCtx)
+		}
+
 		// Start Gate
 		startOpts := []gate.StartOption{gate.WithConfig(*cfg)}
 		if !disableAutoReload && v.ConfigFileUsed() != "" {
 			startOpts = append(startOpts, gate.WithAutoConfigReload(v.ConfigFileUsed()))
 		}
-		if err = gate.Start(c.Context, startOpts...); err != nil {
+		if err = gate.Start(runCtx, startOpts...); err != nil {
 			return cli.Exit(fmt.Errorf("error running Gate: %w", err), 1)
+		}
+		if updater.Applied() {
+			log.Info("exiting for a restart after the update")
+			os.Exit(update.RestartExitCode)
 		}
 		return nil
 	}

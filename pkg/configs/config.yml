@@ -672,3 +672,21 @@ union:
     # world ids.
     # Default: false
     #forwardToBackend: false
+
+# Self-update: compares this executable's build commit with a manifest
+# published next to the release artifacts and replaces the executable when
+# they differ. The `gate update` command works regardless of `enabled`.
+update:
+  # Run the check automatically while Gate is running; after a successful
+  # replacement Gate shuts down so a supervisor can restart it.
+  # Default: false
+  enabled: false
+  # Build manifest: an HTTP(S) URL or a local file path.
+  manifestUrl: "https://github.com/Dainsleif233/UnionGate/releases/download/latest/manifest.json"
+  # Prefix prepended to HTTP(S) URLs of the manifest and the downloads,
+  # e.g. a GitHub accelerator. Empty means direct access.
+  proxy: "https://gh-proxy.com/"
+  # When to check, as a crontab expression (minute hour day-of-month month
+  # day-of-week) in the server's local time zone.
+  # Default: "0 4 * * *" (every day at 04:00)
+  schedule: "0 4 * * *"

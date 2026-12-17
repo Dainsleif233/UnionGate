@@ -8,6 +8,7 @@ builds:
     ldflags:
       - "-s -w"
       - "-X 'go.minekube.com/gate/pkg/version.Version={{.Version}}'"
+      - "-X 'go.minekube.com/gate/pkg/version.Commit={{.Commit}}'"
     goos:
       - linux
       - windows
@@ -19,6 +20,7 @@ builds:
     ldflags:
       - "-s -w"
       - "-X 'go.minekube.com/gate/pkg/version.Version={{.Version}}'"
+      - "-X 'go.minekube.com/gate/pkg/version.Commit={{.Commit}}'"
     goos:
       - linux
     goarch:

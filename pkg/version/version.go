@@ -10,6 +10,12 @@ import (
 // Set using -ldflags "-X go.minekube.com/gate/pkg/version.Version=v1.2.3"
 var Version string = "unknown"
 
+// Commit is the git commit the binary was built from.
+// Set using -ldflags "-X go.minekube.com/gate/pkg/version.Commit=<sha>".
+// It is what the self-update compares a build manifest against; "unknown"
+// means the build cannot be matched to a manifest entry.
+var Commit string = "unknown"
+
 func String() string {
 	return Version
 }

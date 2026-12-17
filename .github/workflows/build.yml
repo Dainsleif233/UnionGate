@@ -49,6 +49,7 @@ jobs:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
           VERSION: ${{ github.ref_type == 'tag' && github.ref_name || format('dev-{0}', github.sha) }}
+          COMMIT: ${{ github.sha }}
         run: |
           set -euo pipefail
           suffix=""
@@ -56,7 +57,7 @@ jobs:
           out="dist/gate_${GOOS}_${GOARCH}${suffix}"
           mkdir -p dist
           go build -trimpath -buildvcs=false \
-            -ldflags "-s -w -X 'go.minekube.com/gate/pkg/version.Version=${VERSION}'" \
+            -ldflags "-s -w -X 'go.minekube.com/gate/pkg/version.Version=${VERSION}' -X 'go.minekube.com/gate/pkg/version.Commit=${COMMIT}'" \
             -o "$out" .
           ls -l "$out"
       - uses: actions/upload-artifact@v7
@@ -65,3 +66,88 @@ jobs:
           path: dist/*
           archive: false
           if-no-files-found: error
+
+  # 生成 manifest.json（构建信息 + 每个产物的 sha256），供客户端自更新比对。
+  # 只读 job：不持有写权限，也不运行任何需要凭据的代码。
+  manifest:
+    name: build manifest
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Write manifest.json
+        env:
+          COMMIT: ${{ github.sha }}
+          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || format('dev-{0}', github.sha) }}
+        run: |
+          set -euo pipefail
+          cd dist
+          python3 - <<'PY'
+          import hashlib, json, os
+          from datetime import datetime, timezone
+
+          assets = {}
+          for name in sorted(os.listdir(".")):
+              if not name.startswith("gate_"):
+                  continue
+              base = name[len("gate_"):]
+              if base.endswith(".exe"):
+                  base = base[:-len(".exe")]
+              goos, goarch = base.split("_", 1)
+              with open(name, "rb") as f:
+                  data = f.read()
+              assets[f"{goos}/{goarch}"] = {
+                  "url": name,
+                  "size": len(data),
+                  "sha256": hashlib.sha256(data).hexdigest(),
+              }
+          manifest = {
+              "schema": 1,
+              "version": os.environ["VERSION"],
+              "commit": os.environ["COMMIT"],
+              "builtAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "assets": assets,
+          }
+          with open("manifest.json", "w") as f:
+              json.dump(manifest, f, indent=2, sort_keys=True)
+              f.write("\n")
+          PY
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/manifest.json
+          archive: false
+          if-no-files-found: error
+
+  # 发布到滚动的 latest release。不 checkout、不运行仓库代码，
+  # 只有这个 job 持有 contents: write。
+  publish:
+    name: publish rolling release
+    needs: manifest
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: rolling-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if ! gh release view latest >/dev/null 2>&1; then
+            gh release create latest --title latest \
+              --notes "Rolling build of the latest commit." \
+              --latest=false --target "$GITHUB_SHA"
+          fi
+          # 先传二进制、最后传 manifest：看到新 manifest 的客户端绝不会配到旧产物。
+          gh release upload latest dist/gate_* --clobber
+          gh release upload latest dist/manifest.json --clobber

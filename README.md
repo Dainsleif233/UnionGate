@@ -43,8 +43,24 @@ After=network.target
 User=root
 WorkingDirectory=/opt/gate
 ExecStart=/opt/gate/gate_linux_amd64 --config config.yml
-Restart=on-failure
+Restart=always
 
 [Install]
 WantedBy=multi-user.target
+```
+
+## Update
+
+手动更新:
+```shell
+gate update
+```
+
+自动更新:
+```yaml
+update:
+  enabled: true
+  manifestUrl: "https://github.com/Dainsleif233/UnionGate/releases/download/latest/manifest.json"
+  proxy: "https://gh-proxy.com/"
+  schedule: "0 4 * * *"
 ```

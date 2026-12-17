@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.84.14](https://github.com/minekube/gate/compare/v0.84.13...v0.84.14) (2026-12-15)
+
+
+### Bug Fixes
+
+* **proxy:** enforce backend switch ownership and idempotent handoff ([#1442](https://github.com/minekube/gate/issues/1442)) ([516b3b4](https://github.com/minekube/gate/commit/516b3b46f4356b1720660ba10b4e69ea109577f7))
+
+## [0.84.13](https://github.com/minekube/gate/compare/v0.84.12...v0.84.13) (2026-12-15)
+
+
+### Bug Fixes
+
+* **netmc:** prevent close re-entrancy deadlock and writes holding codec lock ([#1438](https://github.com/minekube/gate/issues/1438)) ([04edfd9](https://github.com/minekube/gate/commit/04edfd9f7037baf3c409db61e31eb90c56fcf4de))
+
+## [0.84.12](https://github.com/minekube/gate/compare/v0.84.11...v0.84.12) (2026-12-15)
+
+
+### Bug Fixes
+
+* **netmc:** close remaining codec boundary and teardown findings ([#1436](https://github.com/minekube/gate/issues/1436)) ([de941a4](https://github.com/minekube/gate/commit/de941a4907e961de1d1ae9a386c09cc5e9c00509))
+
+## [0.84.11](https://github.com/minekube/gate/compare/v0.84.10...v0.84.11) (2026-12-15)
+
+
+### Bug Fixes
+
+* **netmc:** order compression and encryption toggles against traffic ([#1434](https://github.com/minekube/gate/issues/1434)) ([3e8ff65](https://github.com/minekube/gate/commit/3e8ff65151ecb06abee9bd415ea21b365302b7d6))
+
 ## [0.84.10](https://github.com/minekube/gate/compare/v0.84.9...v0.84.10) (2026-12-14)
 
 

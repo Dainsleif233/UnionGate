@@ -6,7 +6,7 @@ UnionGate 是基于 [Minekube Gate](https://github.com/minekube/gate) 的 [Union
 
 ## Quick Start
 
-从 [Actions](https://github.com/Dainsleif233/UnionGate/actions) 下载最新构建。
+从 [Releases](https://github.com/Dainsleif233/UnionGate/releases/tag/latest) 下载最新构建。
 
 生成默认配置:
 ```shell

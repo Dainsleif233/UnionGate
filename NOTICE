@@ -1,0 +1,108 @@
+UnionGate
+https://github.com/Dainsleif233/UnionGate
+
+UnionGate is a fork of Minekube Gate (https://github.com/minekube/gate) and,
+like Gate, is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This NOTICE covers the parts of UnionGate that do not come from Gate: a
+vendored copy of frp, and Go ports or reimplementations of several Velocity
+plugins and projects. Each is listed below with its origin, license and
+copyright, and the changes made in UnionGate. Their original licenses
+continue to apply to the portions derived from them.
+
+==============================================================================
+1. frp
+==============================================================================
+
+Path:       third_party/frp/
+Origin:     https://github.com/fatedier/frp
+License:    Apache License, Version 2.0 (third_party/frp/LICENSE)
+Copyright:  frp contributors
+
+Modified in UnionGate: embedded as an in-process library (pkg/union/frps),
+with changes to server/service.go (plugin queue drained on Run),
+server/union_plugin_hook.go (new) and pkg/util/vhost/vhost.go.
+
+==============================================================================
+2. ProxiedProxy
+==============================================================================
+
+Path:       pkg/union/proxiedproxy/
+Origin:     https://github.com/SJMC-Dev/ProxiedProxy
+License:    Apache License, Version 2.0 (full text in LICENSE)
+Copyright:  ProxiedProxy contributors
+
+Modified in UnionGate: ported from Java (Velocity/BungeeCord plugin) to Go
+on Gate's API. The forwarding wire format and signing scheme are kept
+compatible with the original.
+
+==============================================================================
+3. mua-proxy-plugin
+==============================================================================
+
+Path:       pkg/union/mua/
+Origin:     https://github.com/MagicalSheep/mua-proxy-plugin
+License:    MIT License (text in section 7)
+Copyright:  Copyright (c) 2023 MagicalSheep
+
+Modified in UnionGate: ported from Kotlin to Go; the HTTP receiver is
+replaced by an in-process frp server plugin.
+
+==============================================================================
+4. MapModCompanion
+==============================================================================
+
+Path:       pkg/union/mapmod/
+Origin:     https://github.com/turikhay/MapModCompanion
+License:    MIT License (text in section 7)
+Copyright:  Copyright (c) 2022 Artur Khusainov
+
+Modified in UnionGate: a minimal Go bridge reimplementing the plugin's
+world-id channel handling on Gate.
+
+==============================================================================
+5. UnionEntryDocker
+==============================================================================
+
+Origin:     https://github.com/MUAlliance/UnionEntryDocker
+License:    MIT License (text in section 7)
+Copyright:  Copyright (c) 2023 MUAlliance
+
+UnionGate reimplements the union entry that UnionEntryDocker assembles, and
+stays compatible with its key and trusted-entry formats.
+
+==============================================================================
+6. MappedDimensionName
+==============================================================================
+
+Path:       pkg/union/dimension/
+Origin:     https://github.com/MUAlliance/MappedDimensionName
+License:    no license is declared in the upstream repository
+Copyright:  MappedDimensionName authors
+
+Modified in UnionGate: ported from Java to Go on Gate's API.
+
+==============================================================================
+7. MIT License
+==============================================================================
+
+The following permission notice applies to the components in sections 3, 4
+and 5, together with the copyright notice given in each section:
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

@@ -68,9 +68,23 @@ func (b *backendPlaySessionHandler) HandlePacket(pc *proto.PacketContext) {
 	}
 	switch p := pc.Packet.(type) {
 	case *packet.JoinGame:
-		// A second JoinGame on the same backend connection is a duplicate;
-		// re-joining would resend the client switch sequence.
-		b.log.V(1).Info("ignoring duplicate JoinGame from backend")
+		// A second JoinGame on an established backend connection is only
+		// legitimate when a proxy-style reconfiguration cycle just completed on
+		// this same connection (the backend is a proxy behind Gate, e.g. a Connect
+		// tunnel, switching the player to another of its own servers): the client
+		// was moved into CONFIGURATION and this is the new server's JoinGame.
+		// Otherwise it is a duplicate; re-joining would resend the client switch
+		// sequence.
+		if !b.serverConn.switchJoinPending.CompareAndSwap(true, false) {
+			b.log.V(1).Info("ignoring duplicate JoinGame from backend")
+			return
+		}
+		// The switch JoinGame enters a new world on the client, so it must go
+		// through the union dimension seam like the first JoinGame
+		// (clientPlaySessionHandler.handleBackendJoinGame) - otherwise a member
+		// proxy switching the player internally would leak unprefixed
+		// dimension names and map mods would mix worlds across servers.
+		b.handleDimensionRewrite(pc, p)
 	case *packet.KeepAlive:
 		b.handleKeepAlive(p, pc)
 	case *config.StartUpdate:
@@ -109,9 +123,10 @@ func (b *backendPlaySessionHandler) HandlePacket(pc *proto.PacketContext) {
 	case *cookie.CookieRequest:
 		b.handleCookieRequest(p)
 	case *packet.Respawn:
-		// A Respawn may switch dimensions in play state; a JoinGame here is a
-		// duplicate (the first one is handled by backendTransitionSessionHandler,
-		// which rewrites the dimension in clientPlaySessionHandler.handleBackendJoinGame).
+		// A Respawn may switch dimensions in play state. The first JoinGame is
+		// rewritten in clientPlaySessionHandler.handleBackendJoinGame; a later
+		// JoinGame is either a dropped duplicate or a proxy-style switch JoinGame
+		// rewritten in the *packet.JoinGame case above.
 		b.handleDimensionRewrite(pc, p)
 	default:
 		b.forwardToPlayer(pc, nil)
@@ -191,6 +206,9 @@ func (b *backendPlaySessionHandler) handleDisconnect(p *packet.Disconnect) {
 }
 
 func (b *backendPlaySessionHandler) handleStartUpdate(_ *config.StartUpdate) {
+	// A new reconfiguration cycle begins; a pending switch JoinGame from an
+	// earlier cycle is stale until this cycle's configuration actually finishes.
+	b.serverConn.switchJoinPending.Store(false)
 	smc, ok := b.serverConn.ensureConnected()
 	if !ok {
 		return

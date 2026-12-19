@@ -43,7 +43,7 @@ After=network.target
 User=root
 WorkingDirectory=/opt/gate
 ExecStart=/opt/gate/gate_linux_amd64 --config config.yml
-Restart=always
+Restart=on-failure
 
 [Install]
 WantedBy=multi-user.target

@@ -49,7 +49,7 @@ Restart=always
 WantedBy=multi-user.target
 ```
 
-## Update
+## Update (Beta)
 
 手动更新:
 ```shell
